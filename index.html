@@ -336,9 +336,6 @@ html,body{height:100%;margin:0;overflow:hidden;background:#F7F1E8;transition:bac
 </button>
 </div>
 </div>
-<sc-if value="{{music}}" hint-placeholder-val="{{ false }}">
-<div class="k-fade lay" style="position: absolute; top: 62px; right: 16px; font-size: 12px; color: {{muted}}">临时音乐 正式选曲后替换</div>
-</sc-if>
 
 <sc-if value="{{c0}}" hint-placeholder-val="{{ true }}">
 <div class="lay" style="position: absolute; inset: 0">
@@ -577,14 +574,28 @@ html,body{height:100%;margin:0;overflow:hidden;background:#F7F1E8;transition:bac
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { card: 0, max: 0, sheet: false, photo: '', music: false, saving: 0, share: false };
+    this.state = { card: 0, max: 0, sheet: false, photo: '', music: true, saving: 0, share: false };
   }
   componentWillUnmount() { this.stopMusic(true); }
-  go(i) { this.setState({ card: i, max: Math.max(this.state.max, i), sheet: false, photo: '', saving: 0, share: false }); }
+  kick() { if (this.state.music && !this.audio) this.startMusic(); }
+  go(i) { this.kick(); this.setState({ card: i, max: Math.max(this.state.max, i), sheet: false, photo: '', saving: 0, share: false }); }
   startMusic() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = new AC();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { ctx.resume(); } catch (e) {}
+    try {
+      if (!this.unlock) {
+        const n = 4000, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+        const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        const el = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+        el.loop = true; el.setAttribute('playsinline', ''); this.unlock = el;
+      }
+      const p = this.unlock.play(); if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
     const master = ctx.createGain(); master.gain.value = 0;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
     const dl = ctx.createDelay(); dl.delayTime.value = 0.42;
@@ -635,6 +646,7 @@ class Component extends DCLogic {
     this.audio = null; clearInterval(a.timer);
     try { a.master.gain.cancelScheduledValues(a.ctx.currentTime); a.master.gain.setValueAtTime(a.master.gain.value, a.ctx.currentTime); a.master.gain.linearRampToValueAtTime(0, a.ctx.currentTime + (now ? 0.05 : 1.2)); } catch (e) {}
     setTimeout(() => { try { a.ctx.close(); } catch (e) {} }, now ? 100 : 1400);
+    try { if (this.unlock) this.unlock.pause(); } catch (e) {}
   }
   toggleMusic() {
     const on = !this.state.music;
@@ -723,7 +735,7 @@ class Component extends DCLogic {
       next: () => this.state.card < LAST && this.go(this.state.card + 1),
       prev: () => this.state.card > 0 && this.go(this.state.card - 1),
       restart: () => this.setState({ card: 0, max: 0, sheet: false, photo: '', saving: 0, share: false }),
-      sheet: s.sheet, openSheet: () => this.setState({ sheet: true }), closeSheet: () => this.setState({ sheet: false }),
+      sheet: s.sheet, openSheet: () => { this.kick(); this.setState({ sheet: true }); }, closeSheet: () => this.setState({ sheet: false }),
       share: s.share, openShare: () => this.setState({ share: true, saving: 0 }), closeShare: () => this.setState({ share: false }),
       chapters,
       photoOpen: !!s.photo, closePhoto: () => this.setState({ photo: '' }),
@@ -737,7 +749,7 @@ class Component extends DCLogic {
       toggleMusic: () => this.toggleMusic()
     };
     for (let i = 0; i <= LAST; i++) out['c' + i] = s.card === i;
-    Object.keys(PH).forEach((k) => { out[k] = () => this.setState({ photo: k }); });
+    Object.keys(PH).forEach((k) => { out[k] = () => { this.kick(); this.setState({ photo: k }); }; });
     return out;
   }
 }
