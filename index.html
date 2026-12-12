@@ -574,6 +574,12 @@ html,body{height:100%;margin:0;overflow:hidden;background:#F7F1E8;transition:bac
 class Component extends DCLogic {
   constructor(props) {
     super(props);
+    try {
+      const off = () => { if (document.hidden || document.visibilityState === 'hidden') this.stopMusic(true); };
+      document.addEventListener('visibilitychange', off);
+      window.addEventListener('pagehide', () => this.stopMusic(true));
+      window.addEventListener('blur', () => { setTimeout(off, 50); });
+    } catch (e) {}
     this.state = { card: 0, max: 0, sheet: false, photo: '', music: true, saving: 0, share: false };
   }
   componentWillUnmount() { this.stopMusic(true); }
